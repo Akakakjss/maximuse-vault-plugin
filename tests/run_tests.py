@@ -235,6 +235,53 @@ def main():
         code, out, _ = run("vault_setup.py", ["--vault", vault, "--handoff", "???", "--cwd", shop])
         check(b"HANDOFF NAME EMPTY" in out, "a name with nothing usable is refused")
 
+        print("save: delete the old handoff, start a new one")
+        folder = os.path.join(vault, "Projects", "shop", "Sessions", "Fresh start")
+        path = handoff(vault, "shop", "Fresh start", shop, body="## Next steps\n1. OLD STEP é")
+        with open(path, encoding="utf-8") as f:
+            old = f.read()
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(old.replace("status:", "chat: Fresh start\nstatus:"))
+        fresh = ["--vault", vault, "--fresh", "Fresh", "start"]
+
+        def age(name, seconds):
+            t = os.path.getmtime(path) + seconds
+            os.utime(os.path.join(folder, name), (t, t))
+
+        def refused(label):
+            code, out, _ = run("vault_setup.py", fresh)
+            with open(path, encoding="utf-8") as f:
+                check(code == 1 and b"HANDOFF NOT REPLACED" in out and "OLD STEP" in f.read(), label)
+
+        refused("no step note: refused, handoff kept")
+        write(os.path.join(folder, "01 One.md"), "# One\n\n**Did:** work\n")
+        age("01 One.md", 5)
+        refused("step note without the section: refused")
+        write(os.path.join(folder, "01 One.md"), "# One\n\n## Previous handoff\n\nPrev: [[x]] · Next: [[y]]\n")
+        age("01 One.md", 5)
+        refused("empty section: refused")
+        write(os.path.join(folder, "01 One.md"), "# One\n\n## Previous handoff\n- **Done** OLD STEP\n")
+        age("01 One.md", -60)
+        refused("section from an earlier save: refused")
+        age("01 One.md", 5)
+        code, out, _ = run("vault_setup.py", fresh + ["--dry-run"])
+        with open(path, encoding="utf-8") as f:
+            check(code == 0 and b"WOULD REPLACE" in out and "OLD STEP" in f.read(), "dry run changes nothing")
+        code, out, _ = run("vault_setup.py", fresh)
+        with open(path, encoding="utf-8") as f:
+            text = f.read()
+        check(code == 0 and b"HANDOFF REPLACED: shop / Fresh start" in out and "OLD STEP é" in out.decode("utf-8"), "replaces it and prints the old text")
+        check("OLD STEP" not in text and "## Next steps" in text and "{{" not in text, "the new handoff is an empty template")
+        check(f"\ncwd: {shop}\n" in text and "\nchat: Fresh start\n" in text and "# Handoff: Fresh start" in text, "cwd, chat and name are kept")
+        check(text.split("## Step notes\n")[1].strip() == "- [[Projects/shop/Sessions/Fresh start/01 One|01 One]]", "it links the real step notes, not the template's example")
+        check(sorted(os.listdir(folder)) == ["00 Handoff.md", "01 One.md"], "no other files left behind")
+        refused_note = os.path.join(folder, "01 One.md")
+        os.utime(refused_note, (os.path.getmtime(path) - 60,) * 2)
+        code, out, _ = run("vault_setup.py", fresh)
+        check(code == 1, "the next save needs its own record")
+        code, out, _ = run("vault_setup.py", ["--vault", vault, "--fresh", "No such handoff"])
+        check(code == 1 and b"0 handoffs are called" in out, "unknown name: refused")
+
         print("universal install (Codex / AGENTS.md)")
         uhome, codex, skills, repo = (os.path.join(tmp, "u", n) for n in ("maximuse", "codex", "skills", "repo"))
         write(os.path.join(codex, "AGENTS.md"), "# My own rules\nKeep this.\n")

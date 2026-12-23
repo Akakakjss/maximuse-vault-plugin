@@ -2,6 +2,7 @@
 
 Usage: vault_setup.py [--vault PATH] [--dry-run]
        vault_setup.py [--vault PATH] --handoff NAME [--cwd DIR] [--project NAME] [--chat TITLE] [--dry-run]
+       vault_setup.py [--vault PATH] --fresh NAME [--cwd DIR] [--chat TITLE] [--dry-run]
 Copies Home.md and _System/Templates/*.md from the plugin into the vault and
 creates Projects/. Existing files are never overwritten, so running it on a
 vault you already use only fills in what is missing.
@@ -12,9 +13,15 @@ also matches). <project> defaults to DIR's folder name, or General for the
 home folder. A new project gets its Brief, Decisions and Gotchas and a link in
 Home.md. Handoff names are unique across the vault, so an existing one is
 reported and left alone.
+--fresh deletes the handoff called NAME and starts a new one from the template
+in the same folder (/maximuse:save runs it). It refuses, and changes nothing,
+until a step note at least as new as the handoff says what became of it under a
+"## Previous handoff" heading. The old text is printed. `cwd:` and `chat:` are
+kept unless given.
 """
 import argparse
 import os
+import re
 import shutil
 import sys
 from datetime import datetime
@@ -77,6 +84,60 @@ def write_new(path, text):
         f.write(text)
 
 
+def new_handoff(vault, name, cwd, chat, now):
+    """The text of an empty handoff: the vault's template with its name, `cwd:` and `chat:` filled in."""
+    text = from_template(vault, "Handoff.md", now)
+    head, sep, body = text.partition("\n---\n")
+    lines = [line for line in head.split("\n") if not line.startswith("chat:")]
+    head = "\n".join(f"cwd: {cwd}\nchat: {chat}" if line.startswith("cwd:") else line for line in lines)
+    return head + sep + body.replace("# Handoff\n", f"# Handoff: {name}\n", 1)
+
+
+def closes_handoff(note):
+    """True if a step note has something written under its "## Previous handoff" heading."""
+    found = re.search(r"^## Previous handoff[ \t]*\n(.*?)(?=^## |\Z)", vc.read_text(note), re.M | re.S)
+    # The Prev/Next link line at the end of a note doesn't count.
+    return bool(found) and any(line.strip() and not line.startswith("Prev:") for line in found[1].splitlines())
+
+
+def fresh_handoff(vault, name, cwd, chat, dry_run):
+    found = [r for r in vc.handoffs(vault) if vc.is_exact_name(r[1], name)]
+    if len(found) != 1:
+        print(f"HANDOFF NOT REPLACED: {len(found)} handoffs are called '{name}'. Nothing changed.")
+        for row in found:
+            print(f"  {vc.handoff_name(row[1])}")
+        return False
+    mtime, path, fields = found[0]
+    session = vc.session_dir(path)
+    notes = sorted(n for n in os.listdir(session) if n.endswith(".md") and n != vc.HANDOFF)
+    closing = [n for n in notes if os.path.getmtime(os.path.join(session, n)) >= mtime and closes_handoff(os.path.join(session, n))]
+    if not closing:
+        print(f"HANDOFF NOT REPLACED: {vc.handoff_name(path)}. Nothing changed.")
+        print('  First write a step note, newer than the handoff, that says under "## Previous handoff" what became of it.')
+        return False
+
+    text = new_handoff(vault, os.path.basename(session), cwd or fields.get("cwd", ""), chat or fields.get("chat", ""), datetime.now())
+    folder = os.path.relpath(session, vault).replace(os.sep, "/")
+    links = "\n".join(f"- [[{folder}/{n[:-3]}|{n[:-3]}]]" for n in notes)
+    # The template's own example link goes; a template without the heading gets one.
+    text, had = re.subn(r"^## Step notes[ \t]*\n(?:-.*(?:\n|\Z))?", lambda _: f"## Step notes\n{links}\n", text, count=1, flags=re.M)
+    if not had:
+        text = text.rstrip("\n") + f"\n\n## Step notes\n{links}\n"
+    print(f"{'WOULD REPLACE' if dry_run else 'HANDOFF REPLACED'}: {vc.handoff_name(path)}")
+    print(f"  handoff: {path}")
+    print(f"  closed by: {closing[-1]}")
+    print("=== OLD HANDOFF (deleted) ===" if not dry_run else "=== OLD HANDOFF ===")
+    print(vc.read_text(path).strip())
+    print("=== END ===")
+    sys.stdout.flush()  # the old text is out before the file goes
+    if not dry_run:
+        draft = path + ".new"
+        with open(draft, "w", encoding="utf-8", newline="\n") as f:
+            f.write(text)
+        os.replace(draft, path)
+    return True
+
+
 def start_handoff(vault, name, cwd, project, chat, dry_run):
     now = datetime.now()
     taken = [r[1] for r in vc.handoffs(vault) if vc.is_exact_name(r[1], name)]
@@ -98,12 +159,7 @@ def start_handoff(vault, name, cwd, project, chat, dry_run):
     if dry_run:
         return
 
-    text = from_template(vault, "Handoff.md", now)
-    head, sep, body = text.partition("\n---\n")
-    lines = [line for line in head.split("\n") if not line.startswith("chat:")]
-    head = "\n".join(f"cwd: {cwd}\nchat: {chat}" if line.startswith("cwd:") else line for line in lines)
-    body = body.replace("# Handoff\n", f"# Handoff: {name}\n", 1)
-    write_new(handoff, head + sep + body)
+    write_new(handoff, new_handoff(vault, name, cwd, chat, now))
     for note in project_notes:
         write_new(os.path.join(project_path, note), from_template(vault, note, now, project))
     if new_project:
@@ -130,11 +186,16 @@ def main():
     ap.add_argument("--vault")
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--handoff", nargs="*", default=[])
+    ap.add_argument("--fresh", nargs="*", default=[], help="replace this handoff with an empty one, once a step note closes it")
     ap.add_argument("--cwd")
     ap.add_argument("--project")
     ap.add_argument("--chat", default="", help="the chat's title, so resume can find the handoff by it")
     args = ap.parse_args()
     vault = vc.resolve_vault(args.vault)
+
+    if args.fresh:
+        done = fresh_handoff(vault, " ".join(args.fresh), args.cwd, " ".join(args.chat.split()), args.dry_run)
+        sys.exit(0 if done else 1)
 
     scaffold(vault, args.dry_run)
     if args.handoff:
