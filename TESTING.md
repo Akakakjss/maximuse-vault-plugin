@@ -70,6 +70,16 @@ Run on 2026-10-23 in an isolated Codex home (`CODEX_HOME=C:\cvtest\codexhome\.co
 - Claude Code (test profile, same vault) ran `/maximuse:resume codex checkout …` and reported the same commit and next step.
 - `install.py --uninstall`: removed `.maximuse`, the three skills and the AGENTS.md block; the vault was kept. The real `~/.codex` and `~/.agents` had no Maximuse files at any point.
 
+## Already done (Linux, 0.6.0 fresh handoff on save)
+
+Run on 2026-12-22 with the scripts only, on a throwaway copy of a vault in daily use.
+
+- `tests/run_tests.py`: all checks pass.
+- `vault_setup.py --fresh` with no record of the old handoff: refused, handoff kept.
+- With a step note holding `## Previous handoff`: old text printed, new handoff from the template with the same `cwd:`, `chat:` and name, and links to the real step notes. The hook then reloaded it.
+
+Still to do for 0.6.0: a live `/maximuse:save` in Claude Code and in Codex.
+
 **Not yet tested:** step 11 (uninstall) on 0.2.0 or later; 0.5.0 in the desktop app (including the chat rename by setup and resume); Codex on macOS/Linux; Cursor or another AGENTS.md tool. The desktop app's `/vault:save` → clear → reload passed with 0.2.0 on the real profile (2026-10-16).
 
 ## On the Windows PC

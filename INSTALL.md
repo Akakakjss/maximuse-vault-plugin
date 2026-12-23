@@ -50,14 +50,14 @@ Then start each piece of work by telling Claude what to do:
 /maximuse:setup add discount codes to the cart
 ```
 
-Claude names the handoff from the task (for example `Cart discount codes`), creates `Projects/<this folder's name>/Sessions/Cart discount codes/00 Handoff.md`, renames the desktop chat to `Cart discount codes`, and starts the work. To pick the name yourself, put it in quotes first: `/maximuse:setup "checkout redesign" add discount codes`. Later, `/maximuse:save` updates that same handoff and clears the chat, and in any new chat `/maximuse:resume Cart discount codes` (the old chat's title, as the sidebar shows it) continues it. `/maximuse:resume` on its own lists unfinished handoffs by number. (Text that looks like a folder path, such as `/maximuse:setup D:\Notes\Vault`, sets up the vault there instead.)
+Claude names the handoff from the task (for example `Cart discount codes`), creates `Projects/<this folder's name>/Sessions/Cart discount codes/00 Handoff.md`, renames the desktop chat to `Cart discount codes`, and starts the work. To pick the name yourself, put it in quotes first: `/maximuse:setup "checkout redesign" add discount codes`. Later, `/maximuse:save` replaces that handoff with a new one under the same name and clears the chat, and in any new chat `/maximuse:resume Cart discount codes` (the old chat's title, as the sidebar shows it) continues it. `/maximuse:resume` on its own lists unfinished handoffs by number. (Text that looks like a folder path, such as `/maximuse:setup D:\Notes\Vault`, sets up the vault there instead.)
 
 ## 4. Everyday use
 
 | Command | When |
 |---|---|
 | `/maximuse:setup <what you want done>` | You start a piece of work. Names the handoff (and the desktop chat) from the task, then starts. |
-| `/maximuse:save` | The chat is getting long (Claude suggests it around 250k tokens) or you're stepping away. Writes the notes into this chat's handoff, then clears. |
+| `/maximuse:save` | The chat is getting long (Claude suggests it around 250k tokens) or you're stepping away. Records what became of the last handoff in a step note, starts a new handoff, then clears. |
 | `/maximuse:resume <chat name> [what next]` | You're in a new chat and want to continue earlier work: type the old chat's title or part of the handoff's name, optionally followed by what to do. With nothing, it lists unfinished handoffs by number and asks. |
 | `/maximuse:usage` | You want to see whether it's working. The first run saves a baseline; later runs compare with it. |
 
